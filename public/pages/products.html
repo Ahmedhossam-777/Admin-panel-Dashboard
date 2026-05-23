@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>ShopWave — Products</title>
+<link rel="stylesheet" href="/css/style.css"/>
+</head>
+<body>
+<script src="/js/app.js"></script>
+<script src="/js/sidebar.js"></script>
+
+<!-- ADD Modal -->
+<div class="modal-overlay" id="modalAdd">
+  <div class="modal" style="max-width:520px">
+    <div class="modal-header">
+      <div class="modal-title">Add New Product</div>
+      <button class="modal-close" onclick="closeModal('modalAdd')">✕</button>
+    </div>
+    <form id="addProductForm" onsubmit="doAdd(event)">
+      <div class="modal-body">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+          <div class="form-group" style="grid-column:1/-1">
+            <label class="form-label">Product Name *</label>
+            <input class="form-control" id="p_name" placeholder="e.g. iPhone 15 Pro" required/>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Price ($) *</label>
+            <input class="form-control" type="number" id="p_price" placeholder="0.00" min="0" step="0.01" required/>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Stock *</label>
+            <input class="form-control" type="number" id="p_stock" placeholder="0" min="0" required/>
+          </div>
+          <div class="form-group" style="grid-column:1/-1">
+            <label class="form-label">Category</label>
+            <select class="form-control" id="p_cat"><option value="">No Category</option></select>
+          </div>
+          <div class="form-group" style="grid-column:1/-1">
+            <label class="form-label">Description</label>
+            <textarea class="form-control" id="p_desc" placeholder="Optional..."></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" onclick="closeModal('modalAdd')">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="addBtn">Add Product</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- EDIT Modal -->
+<div class="modal-overlay" id="modalEdit">
+  <div class="modal" style="max-width:520px">
+    <div class="modal-header">
+      <div class="modal-title">Edit Product</div>
+      <button class="modal-close" onclick="closeModal('modalEdit')">✕</button>
+    </div>
+    <form id="editProductForm" onsubmit="doEdit(event)">
+      <div class="modal-body">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+          <div class="form-group" style="grid-column:1/-1">
+            <label class="form-label">Product Name *</label>
+            <input class="form-control" id="e_name" placeholder="e.g. iPhone 15 Pro" required/>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Price ($) *</label>
+            <input class="form-control" type="number" id="e_price" min="0" step="0.01" required/>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Stock *</label>
+            <input class="form-control" type="number" id="e_stock" min="0" required/>
+          </div>
+          <div class="form-group" style="grid-column:1/-1">
+            <label class="form-label">Category</label>
+            <select class="form-control" id="e_cat"><option value="">No Category</option></select>
+          </div>
+          <div class="form-group" style="grid-column:1/-1">
+            <label class="form-label">Description</label>
+            <textarea class="form-control" id="e_desc" placeholder="Optional..."></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" onclick="closeModal('modalEdit')">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="editBtn">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+buildAdminShell({ activeSection: 'products', pageTitle: 'Products', onLoad: init });
+
+var allProducts = [], allCategories = [], filtered = [], editingId = null;
+var EMOJIS = ['💻','📱','🎧','👟','🎒','⌚','📷','🖥️','🎮','📚','🏠','✈️','🍕','⚽','🎸'];
+
+async function init() {
+  document.getElementById('topbarSearch').style.display = 'flex';
+  document.getElementById('globalSearch').oninput = doFilter;
+  document.getElementById('globalSearch').placeholder = 'Search products...';
+
+  var btn = document.getElementById('topbarAction');
+  btn.style.display = 'inline-flex';
+  btn.textContent = '+ Add Product';
+  btn.onclick = function() { openModal('modalAdd'); };
+
+  await load();
+}
+
+async function load() {
+  var pc = document.getElementById('pageContent');
+  pc.innerHTML = '<div class="empty-state"><div class="empty-icon">⏳</div><p>Loading products...</p></div>';
+  try {
+    var results = await Promise.all([apiFetch('/products'), apiFetch('/categories')]);
+    allProducts   = results[0];
+    allCategories = results[1];
+    filtered = allProducts.slice();
+
+    // populate both selects
+    var opts = '<option value="">No Category</option>' +
+      allCategories.map(function(c){ return '<option value="' + c._id + '">' + c.name + '</option>'; }).join('');
+    document.getElementById('p_cat').innerHTML = opts;
+    document.getElementById('e_cat').innerHTML = opts;
+
+    renderTable();
+  } catch(err) {
+    pc.innerHTML = '<div class="empty-state"><div class="empty-icon">⚠️</div><p>' + err.message + '</p></div>';
+  }
+}
+
+function doFilter() {
+  var q = document.getElementById('globalSearch').value.toLowerCase();
+  filtered = allProducts.filter(function(p){
+    return p.name.toLowerCase().includes(q) || (p.category && p.category.name && p.category.name.toLowerCase().includes(q));
+  });
+  renderTable();
+}
+
+function renderTable() {
+  var pc = document.getElementById('pageContent');
+  if (!filtered.length) {
+    pc.innerHTML = '<div class="empty-state"><div class="empty-icon">📦</div><p>' +
+      (allProducts.length === 0 ? 'No products yet. Click "Add Product" to get started!' : 'No results found.') +
+      '</p></div>';
+    return;
+  }
+  var rows = '';
+  filtered.forEach(function(p, i) {
+    var emoji = EMOJIS[i % EMOJIS.length];
+    var cat   = p.category ? '<span class="badge badge-gray">' + p.category.name + '</span>' : '<span style="color:var(--text-faint)">—</span>';
+    var stock = p.stock === 0
+      ? '<span class="badge badge-red">Out of stock</span>'
+      : p.stock < 5 ? '<span class="badge badge-amber">' + p.stock + ' left</span>'
+      : '<strong>' + p.stock + '</strong>';
+    var safe = p.name.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+    rows += '<tr>' +
+      '<td><div style="display:flex;align-items:center;gap:10px">' +
+        '<div style="width:38px;height:38px;background:var(--bg);border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:1.3rem;flex-shrink:0">' + emoji + '</div>' +
+        '<div><div style="font-weight:600;font-size:.875rem">' + p.name + '</div>' +
+        '<div style="font-size:.74rem;color:var(--text-muted)">' + (p.description||'—') + '</div></div>' +
+      '</div></td>' +
+      '<td>' + cat + '</td>' +
+      '<td><span style="font-weight:700;color:var(--blue)">$' + p.price.toFixed(2) + '</span></td>' +
+      '<td>' + stock + '</td>' +
+      '<td><div style="display:flex;gap:6px">' +
+        '<button class="btn btn-secondary btn-sm" onclick="openEdit(\'' + p._id + '\')">Edit</button>' +
+        '<button class="btn btn-danger btn-sm" onclick="doDelete(\'' + p._id + '\',\'' + safe + '\')">Delete</button>' +
+      '</div></td>' +
+    '</tr>';
+  });
+
+  pc.innerHTML =
+    '<div class="card">' +
+      '<div class="card-header">' +
+        '<div><div class="card-title">All Products</div><div class="card-subtitle">' + filtered.length + ' of ' + allProducts.length + ' products</div></div>' +
+      '</div>' +
+      '<div class="tbl-wrap"><table>' +
+        '<thead><tr><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th>Actions</th></tr></thead>' +
+        '<tbody>' + rows + '</tbody>' +
+      '</table></div>' +
+    '</div>';
+}
+
+async function doAdd(e) {
+  e.preventDefault();
+  var btn = document.getElementById('addBtn');
+  btn.textContent = 'Adding...'; btn.disabled = true;
+  try {
+    var body = {
+      name:  document.getElementById('p_name').value.trim(),
+      price: parseFloat(document.getElementById('p_price').value),
+      stock: parseInt(document.getElementById('p_stock').value),
+      description: document.getElementById('p_desc').value.trim(),
+    };
+    var cat = document.getElementById('p_cat').value;
+    if (cat) body.category = cat;
+    await apiFetch('/products', { method:'POST', body: JSON.stringify(body) });
+    showToast('Product added!', 'success');
+    closeModal('modalAdd');
+    document.getElementById('addProductForm').reset();
+    await load();
+  } catch(err) { showToast(err.message, 'error'); }
+  finally { btn.textContent = 'Add Product'; btn.disabled = false; }
+}
+
+function openEdit(id) {
+  var p = allProducts.find(function(x){ return x._id === id; });
+  if (!p) return;
+  editingId = id;
+  document.getElementById('e_name').value  = p.name;
+  document.getElementById('e_price').value = p.price;
+  document.getElementById('e_stock').value = p.stock;
+  document.getElementById('e_desc').value  = p.description || '';
+  document.getElementById('e_cat').value   = p.category ? p.category._id : '';
+  openModal('modalEdit');
+}
+
+async function doEdit(e) {
+  e.preventDefault();
+  var btn = document.getElementById('editBtn');
+  btn.textContent = 'Saving...'; btn.disabled = true;
+  try {
+    var body = {
+      name:  document.getElementById('e_name').value.trim(),
+      price: parseFloat(document.getElementById('e_price').value),
+      stock: parseInt(document.getElementById('e_stock').value),
+      description: document.getElementById('e_desc').value.trim(),
+    };
+    var cat = document.getElementById('e_cat').value;
+    body.category = cat || null;
+    await apiFetch('/products/' + editingId, { method:'PUT', body: JSON.stringify(body) });
+    showToast('Product updated!', 'success');
+    closeModal('modalEdit');
+    await load();
+  } catch(err) { showToast(err.message, 'error'); }
+  finally { btn.textContent = 'Save Changes'; btn.disabled = false; }
+}
+
+async function doDelete(id, name) {
+  if (!confirm('Delete "' + name + '"? This cannot be undone.')) return;
+  try {
+    await apiFetch('/products/' + id, { method:'DELETE' });
+    showToast('Product deleted', 'success');
+    await load();
+  } catch(err) { showToast(err.message, 'error'); }
+}
+</script>
+</body>
+</html>

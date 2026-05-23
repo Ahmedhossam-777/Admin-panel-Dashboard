@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>ShopWave — Users</title>
+<link rel="stylesheet" href="/css/style.css"/>
+</head>
+<body>
+<script src="/js/app.js"></script>
+<script src="/js/sidebar.js"></script>
+
+<!-- ADD USER Modal -->
+<div class="modal-overlay" id="modalAdd">
+  <div class="modal" style="max-width:440px">
+    <div class="modal-header">
+      <div class="modal-title">Add New User</div>
+      <button class="modal-close" onclick="closeModal('modalAdd')">✕</button>
+    </div>
+    <form id="addUserForm" onsubmit="doAdd(event)">
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label">Full Name *</label>
+          <input class="form-control" id="u_name" placeholder="e.g. John Doe" required/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Email *</label>
+          <input class="form-control" type="email" id="u_email" placeholder="john@example.com" required/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Password *</label>
+          <input class="form-control" type="password" id="u_pass" placeholder="Min 6 characters" required minlength="6"/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Role</label>
+          <select class="form-control" id="u_role">
+            <option value="user">User (Customer)</option>
+            <option value="admin">Admin</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" onclick="closeModal('modalAdd')">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="addBtn">Create User</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- DELETE CONFIRM Modal -->
+<div class="modal-overlay" id="modalDelete">
+  <div class="modal" style="max-width:380px">
+    <div class="modal-header">
+      <div class="modal-title">Delete User</div>
+      <button class="modal-close" onclick="closeModal('modalDelete')">✕</button>
+    </div>
+    <div class="modal-body">
+      <p style="color:var(--text-muted);font-size:.9rem">Are you sure you want to delete <strong id="deleteUserName"></strong>? This cannot be undone.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('modalDelete')">Cancel</button>
+      <button class="btn btn-danger" id="confirmDeleteBtn" onclick="confirmDelete()">Delete User</button>
+    </div>
+  </div>
+</div>
+
+<script>
+buildAdminShell({ activeSection: 'users', pageTitle: 'Users', onLoad: init });
+
+var allUsers = [], filtered = [], deletingId = null;
+
+async function init() {
+  document.getElementById('topbarSearch').style.display = 'flex';
+  document.getElementById('globalSearch').oninput = doFilter;
+  document.getElementById('globalSearch').placeholder = 'Search users...';
+
+  var btn = document.getElementById('topbarAction');
+  btn.style.display = 'inline-flex';
+  btn.textContent = '+ Add User';
+  btn.onclick = function() {
+    document.getElementById('addUserForm').reset();
+    openModal('modalAdd');
+  };
+  await load();
+}
+
+async function load() {
+  var pc = document.getElementById('pageContent');
+  pc.innerHTML = '<div class="empty-state"><div class="empty-icon">⏳</div><p>Loading users...</p></div>';
+  try {
+    allUsers = await apiFetch('/users');
+    filtered  = allUsers.slice();
+    render();
+  } catch(err) {
+    pc.innerHTML = '<div class="empty-state"><div class="empty-icon">⚠️</div><p>' + err.message + '</p></div>';
+  }
+}
+
+function doFilter() {
+  var q = document.getElementById('globalSearch').value.toLowerCase();
+  filtered = allUsers.filter(function(u){
+    return u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q) || u.role.includes(q);
+  });
+  render();
+}
+
+function render() {
+  var pc      = document.getElementById('pageContent');
+  var me      = getUser();
+  var admins  = filtered.filter(function(u){ return u.role==='admin'; }).length;
+  var active  = filtered.filter(function(u){ return u.isActive; }).length;
+
+  var rows = '';
+  filtered.forEach(function(u) {
+    var isSelf  = me && me.id === u._id;
+    var initial = u.name[0].toUpperCase();
+    var avatarBg = u.role==='admin'
+      ? 'linear-gradient(135deg,#6366f1,#8b5cf6)'
+      : 'linear-gradient(135deg,#3b82f6,#06b6d4)';
+    var roleBadge   = u.role==='admin' ? '<span class="badge badge-indigo">Admin</span>' : '<span class="badge badge-gray">User</span>';
+    var statusBadge = u.isActive ? '<span class="badge badge-green">Active</span>' : '<span class="badge badge-red">Inactive</span>';
+    var joined = new Date(u.createdAt||Date.now()).toLocaleDateString();
+    var safeName = u.name.replace(/'/g, "\\'");
+
+    rows +=
+      '<tr>' +
+        '<td><div style="display:flex;align-items:center;gap:10px">' +
+          '<div class="avatar" style="background:' + avatarBg + '">' + initial + '</div>' +
+          '<div><div style="font-weight:600;font-size:.875rem">' + u.name + (isSelf ? ' <span class="badge badge-blue" style="font-size:.65rem">You</span>' : '') + '</div></div>' +
+        '</div></td>' +
+        '<td style="color:var(--text-muted);font-size:.84rem">' + u.email + '</td>' +
+        '<td>' + roleBadge + '</td>' +
+        '<td>' + statusBadge + '</td>' +
+        '<td style="color:var(--text-muted);font-size:.78rem">' + joined + '</td>' +
+        '<td>' + (!isSelf
+          ? '<button class="btn btn-danger btn-sm" onclick="askDelete(\'' + u._id + '\',\'' + safeName + '\')">Delete</button>'
+          : '<span style="font-size:.75rem;color:var(--text-faint)">—</span>') +
+        '</td>' +
+      '</tr>';
+  });
+
+  pc.innerHTML =
+    '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px">' +
+      '<div class="card" style="padding:16px"><div style="font-size:.72rem;font-weight:600;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px">Total Users</div><div style="font-family:\'Plus Jakarta Sans\',sans-serif;font-size:1.5rem;font-weight:700">' + filtered.length + '</div></div>' +
+      '<div class="card" style="padding:16px"><div style="font-size:.72rem;font-weight:600;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px">Admins</div><div style="font-family:\'Plus Jakarta Sans\',sans-serif;font-size:1.5rem;font-weight:700;color:#6366f1">' + admins + '</div></div>' +
+      '<div class="card" style="padding:16px"><div style="font-size:.72rem;font-weight:600;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px">Active</div><div style="font-family:\'Plus Jakarta Sans\',sans-serif;font-size:1.5rem;font-weight:700;color:var(--green)">' + active + '</div></div>' +
+    '</div>' +
+    '<div class="card">' +
+      '<div class="card-header"><div class="card-title">All Users</div><div class="card-subtitle">' + filtered.length + ' accounts</div></div>' +
+      '<div class="tbl-wrap"><table>' +
+        '<thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Joined</th><th>Action</th></tr></thead>' +
+        '<tbody>' + (rows || '<tr><td colspan="6"><div class="empty-state"><div class="empty-icon">👥</div><p>No users found</p></div></td></tr>') + '</tbody>' +
+      '</table></div>' +
+    '</div>';
+}
+
+async function doAdd(e) {
+  e.preventDefault();
+  var btn = document.getElementById('addBtn');
+  btn.textContent = 'Creating...'; btn.disabled = true;
+  try {
+    await apiFetch('/users', {
+      method: 'POST',
+      body: JSON.stringify({
+        name:     document.getElementById('u_name').value.trim(),
+        email:    document.getElementById('u_email').value.trim(),
+        password: document.getElementById('u_pass').value,
+        role:     document.getElementById('u_role').value,
+      })
+    });
+    showToast('User created successfully!', 'success');
+    closeModal('modalAdd');
+    document.getElementById('addUserForm').reset();
+    await load();
+  } catch(err) { showToast(err.message, 'error'); }
+  finally { btn.textContent = 'Create User'; btn.disabled = false; }
+}
+
+function askDelete(id, name) {
+  deletingId = id;
+  document.getElementById('deleteUserName').textContent = name;
+  openModal('modalDelete');
+}
+
+async function confirmDelete() {
+  if (!deletingId) return;
+  var btn = document.getElementById('confirmDeleteBtn');
+  btn.textContent = 'Deleting...'; btn.disabled = true;
+  try {
+    await apiFetch('/users/' + deletingId, { method: 'DELETE' });
+    showToast('User deleted', 'success');
+    closeModal('modalDelete');
+    await load();
+  } catch(err) { showToast(err.message, 'error'); }
+  finally { btn.textContent = 'Delete User'; btn.disabled = false; deletingId = null; }
+}
+</script>
+</body>
+</html>

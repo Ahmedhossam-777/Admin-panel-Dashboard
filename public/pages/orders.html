@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>ShopWave — Orders</title>
+<link rel="stylesheet" href="/css/style.css"/>
+</head>
+<body>
+<script src="/js/app.js"></script>
+<script src="/js/sidebar.js"></script>
+
+<!-- UPDATE STATUS Modal -->
+<div class="modal-overlay" id="modalStatus">
+  <div class="modal" style="max-width:380px">
+    <div class="modal-header">
+      <div class="modal-title">Update Order Status</div>
+      <button class="modal-close" onclick="closeModal('modalStatus')">✕</button>
+    </div>
+    <form id="statusForm" onsubmit="doUpdateStatus(event)">
+      <div class="modal-body">
+        <p style="font-size:.84rem;color:var(--text-muted);margin-bottom:14px">Order: <strong id="statusOrderId"></strong></p>
+        <div class="form-group">
+          <label class="form-label">New Status</label>
+          <select class="form-control" id="newStatus">
+            <option value="pending">Pending</option>
+            <option value="shipped">Shipped</option>
+            <option value="delivered">Delivered</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" onclick="closeModal('modalStatus')">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="statusBtn">Update Status</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+buildAdminShell({ activeSection: 'orders', pageTitle: 'Orders', onLoad: init });
+
+var allOrders = [], filtered = [], editingOrderId = null;
+
+async function init() {
+  document.getElementById('topbarSearch').style.display = 'flex';
+  document.getElementById('globalSearch').oninput = doFilter;
+  document.getElementById('globalSearch').placeholder = 'Search orders...';
+  await load();
+}
+
+async function load() {
+  var pc = document.getElementById('pageContent');
+  pc.innerHTML = '<div class="empty-state"><div class="empty-icon">⏳</div><p>Loading orders...</p></div>';
+  try {
+    allOrders = await apiFetch('/orders');
+    filtered  = allOrders.slice();
+    render();
+  } catch(err) {
+    pc.innerHTML = '<div class="empty-state"><div class="empty-icon">⚠️</div><p>' + err.message + '</p></div>';
+  }
+}
+
+function doFilter() {
+  var q = document.getElementById('globalSearch').value.toLowerCase();
+  filtered = allOrders.filter(function(o){
+    return o._id.toLowerCase().includes(q) ||
+      (o.user && o.user.name && o.user.name.toLowerCase().includes(q)) ||
+      o.status.includes(q);
+  });
+  render();
+}
+
+function filterBy(status) {
+  filtered = status ? allOrders.filter(function(o){ return o.status === status; }) : allOrders.slice();
+  render();
+}
+
+function sbadge(s) {
+  var map = { pending:'badge-amber', shipped:'badge-blue', delivered:'badge-green', cancelled:'badge-red' };
+  return '<span class="badge ' + (map[s]||'badge-gray') + '">' + s.charAt(0).toUpperCase() + s.slice(1) + '</span>';
+}
+
+function render() {
+  var pc = document.getElementById('pageContent');
+  var revenue   = filtered.reduce(function(s,o){ return s + o.totalPrice; }, 0);
+  var pending   = filtered.filter(function(o){ return o.status==='pending'; }).length;
+  var shipped   = filtered.filter(function(o){ return o.status==='shipped'; }).length;
+  var delivered = filtered.filter(function(o){ return o.status==='delivered'; }).length;
+
+  var rows = '';
+  filtered.forEach(function(o) {
+    var name  = o.user ? (o.user.name  || '—') : '—';
+    var email = o.user ? (o.user.email || '')  : '';
+    var init  = name !== '—' ? name[0].toUpperCase() : '?';
+    var date  = new Date(o.createdAt).toLocaleDateString();
+    var safe  = o._id;
+    rows += '<tr>' +
+      '<td><span style="font-family:monospace;font-size:.78rem;color:var(--text-muted)">#' + o._id.slice(-8).toUpperCase() + '</span></td>' +
+      '<td><div style="display:flex;align-items:center;gap:9px">' +
+        '<div class="avatar" style="width:30px;height:30px;font-size:.72rem">' + init + '</div>' +
+        '<div><div style="font-weight:600;font-size:.84rem">' + name + '</div>' +
+        '<div style="font-size:.74rem;color:var(--text-muted)">' + email + '</div></div>' +
+      '</div></td>' +
+      '<td style="color:var(--text-muted);font-size:.84rem">' + o.products.length + ' item(s)</td>' +
+      '<td><span style="font-weight:700;color:var(--blue)">$' + o.totalPrice.toFixed(2) + '</span></td>' +
+      '<td>' + sbadge(o.status) + '</td>' +
+      '<td style="color:var(--text-muted);font-size:.78rem">' + date + '</td>' +
+      '<td><button class="btn btn-secondary btn-sm" onclick="openStatus(\'' + safe + '\',\'' + o.status + '\')">Update</button></td>' +
+    '</tr>';
+  });
+
+  pc.innerHTML =
+    '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px">' +
+      '<div class="card" style="padding:16px"><div style="font-size:.72rem;font-weight:600;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px">Total</div><div style="font-family:\'Plus Jakarta Sans\',sans-serif;font-size:1.5rem;font-weight:700">' + filtered.length + '</div></div>' +
+      '<div class="card" style="padding:16px"><div style="font-size:.72rem;font-weight:600;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px">Pending</div><div style="font-family:\'Plus Jakarta Sans\',sans-serif;font-size:1.5rem;font-weight:700;color:var(--amber)">' + pending + '</div></div>' +
+      '<div class="card" style="padding:16px"><div style="font-size:.72rem;font-weight:600;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px">Shipped</div><div style="font-family:\'Plus Jakarta Sans\',sans-serif;font-size:1.5rem;font-weight:700;color:var(--blue)">' + shipped + '</div></div>' +
+      '<div class="card" style="padding:16px"><div style="font-size:.72rem;font-weight:600;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px">Revenue</div><div style="font-family:\'Plus Jakarta Sans\',sans-serif;font-size:1.5rem;font-weight:700;color:var(--green)">$' + revenue.toLocaleString() + '</div></div>' +
+    '</div>' +
+    '<div style="display:flex;gap:6px;margin-bottom:16px">' +
+      '<button class="btn btn-secondary btn-sm" onclick="filterBy(\'\')">All</button>' +
+      '<button class="btn btn-secondary btn-sm" onclick="filterBy(\'pending\')">Pending</button>' +
+      '<button class="btn btn-secondary btn-sm" onclick="filterBy(\'shipped\')">Shipped</button>' +
+      '<button class="btn btn-secondary btn-sm" onclick="filterBy(\'delivered\')">Delivered</button>' +
+      '<button class="btn btn-secondary btn-sm" onclick="filterBy(\'cancelled\')">Cancelled</button>' +
+    '</div>' +
+    '<div class="card">' +
+      '<div class="card-header"><div class="card-title">All Orders</div></div>' +
+      '<div class="tbl-wrap"><table>' +
+        '<thead><tr><th>Order ID</th><th>Customer</th><th>Items</th><th>Total</th><th>Status</th><th>Date</th><th>Action</th></tr></thead>' +
+        '<tbody>' + (rows || '<tr><td colspan="7"><div class="empty-state"><div class="empty-icon">📭</div><p>No orders found</p></div></td></tr>') + '</tbody>' +
+      '</table></div>' +
+    '</div>';
+}
+
+function openStatus(id, currentStatus) {
+  editingOrderId = id;
+  document.getElementById('statusOrderId').textContent = '#' + id.slice(-8).toUpperCase();
+  document.getElementById('newStatus').value = currentStatus;
+  openModal('modalStatus');
+}
+
+async function doUpdateStatus(e) {
+  e.preventDefault();
+  var btn = document.getElementById('statusBtn');
+  btn.textContent = 'Updating...'; btn.disabled = true;
+  try {
+    await apiFetch('/orders/' + editingOrderId, {
+      method: 'PUT',
+      body: JSON.stringify({ status: document.getElementById('newStatus').value })
+    });
+    showToast('Order status updated!', 'success');
+    closeModal('modalStatus');
+    await load();
+  } catch(err) { showToast(err.message, 'error'); }
+  finally { btn.textContent = 'Update Status'; btn.disabled = false; }
+}
+</script>
+</body>
+</html>

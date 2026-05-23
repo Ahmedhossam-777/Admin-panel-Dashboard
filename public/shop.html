@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>ShopWave — Shop</title>
+<link rel="stylesheet" href="/css/style.css"/>
+<style>
+/* ── Shop-specific styles ── */
+.shop-nav {
+  position: fixed; top:0; left:0; right:0; z-index:100;
+  height: 60px;
+  background: var(--sidebar-bg);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 32px;
+  border-bottom: 1px solid rgba(255,255,255,.07);
+}
+.shop-nav-brand {
+  font-family:'Plus Jakarta Sans',sans-serif;
+  font-size:1.1rem; font-weight:800; color:#fff;
+  display:flex; align-items:center; gap:8px;
+}
+.shop-nav-brand span { color:var(--blue); }
+.shop-nav-right { display:flex; align-items:center; gap:12px; }
+
+.shop-wrap { padding: 88px 32px 60px; max-width:1200px; margin:0 auto; }
+
+.filters-bar {
+  display: flex; align-items:center; gap:12px; flex-wrap:wrap;
+  margin-bottom: 28px;
+}
+
+.shop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px,1fr));
+  gap: 20px;
+}
+
+.product-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform .18s, box-shadow .18s;
+}
+.product-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); }
+
+.product-card-img {
+  height: 160px;
+  background: var(--bg);
+  display: flex; align-items:center; justify-content:center;
+  font-size: 3.5rem;
+  position: relative;
+}
+.product-card-body { padding: 16px; }
+.product-card-name { font-weight:700; font-size:.95rem; margin-bottom:4px; }
+.product-card-cat  { font-size:.75rem; color:var(--text-muted); margin-bottom:10px; }
+.product-card-foot { display:flex; align-items:center; justify-content:space-between; }
+.product-card-price { font-family:'Plus Jakarta Sans',sans-serif; font-size:1.1rem; font-weight:800; color:var(--blue); }
+
+/* Cart sidebar */
+.cart-overlay {
+  position:fixed; inset:0; z-index:200;
+  background:rgba(15,23,42,.5);
+  backdrop-filter:blur(3px);
+  opacity:0; pointer-events:none;
+  transition: opacity .2s;
+}
+.cart-overlay.open { opacity:1; pointer-events:all; }
+
+.cart-panel {
+  position:fixed; top:0; right:0; bottom:0; z-index:201;
+  width: 380px;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  display: flex; flex-direction:column;
+  transform: translateX(100%);
+  transition: transform .25s;
+  box-shadow: var(--shadow-lg);
+}
+.cart-overlay.open .cart-panel { transform: translateX(0); }
+
+.cart-header {
+  padding: 20px 22px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items:center; justify-content:space-between;
+}
+.cart-title { font-family:'Plus Jakarta Sans',sans-serif; font-size:1rem; font-weight:700; }
+.cart-close { background:none; border:none; cursor:pointer; font-size:1.2rem; color:var(--text-muted); }
+
+.cart-items { flex:1; overflow-y:auto; padding:16px 22px; display:flex; flex-direction:column; gap:12px; }
+
+.cart-item {
+  display:flex; align-items:center; gap:12px;
+  padding:12px;
+  background: var(--bg);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+}
+.cart-item-emoji { font-size:1.6rem; width:40px; text-align:center; flex-shrink:0; }
+.cart-item-info  { flex:1; min-width:0; }
+.cart-item-name  { font-weight:600; font-size:.84rem; }
+.cart-item-price { font-size:.78rem; color:var(--text-muted); }
+.cart-item-qty   { display:flex; align-items:center; gap:6px; }
+.qty-btn {
+  width:24px; height:24px; border-radius:6px;
+  background: var(--border); border:none; cursor:pointer;
+  font-size:.9rem; font-weight:700; display:flex; align-items:center; justify-content:center;
+  transition: background .15s;
+}
+.qty-btn:hover { background: var(--blue); color:#fff; }
+.qty-num { font-weight:700; font-size:.84rem; min-width:20px; text-align:center; }
+
+.cart-footer {
+  padding: 20px 22px;
+  border-top: 1px solid var(--border);
+}
+.cart-total { display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; }
+.cart-total-label { font-weight:600; color:var(--text-muted); }
+.cart-total-value { font-family:'Plus Jakarta Sans',sans-serif; font-size:1.3rem; font-weight:800; color:var(--blue); }
+
+.cart-badge {
+  position:absolute; top:-6px; right:-6px;
+  width:18px; height:18px; border-radius:50%;
+  background: var(--red); color:#fff;
+  font-size:.65rem; font-weight:700;
+  display:flex; align-items:center; justify-content:center;
+}
+
+.cart-btn-wrap { position:relative; display:inline-flex; }
+
+/* Order success modal */
+.success-check { font-size:3rem; text-align:center; margin-bottom:12px; }
+</style>
+</head>
+<body>
+
+<!-- NAVBAR -->
+<nav class="shop-nav">
+  <div class="shop-nav-brand">🛍 Shop<span>Wave</span></div>
+  <div class="shop-nav-right">
+    <div class="topbar-search" style="display:flex">
+      <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      <input type="text" id="searchInput" placeholder="Search products..." oninput="doFilter()" style="width:180px"/>
+    </div>
+    <select class="form-control" id="catFilter" onchange="doFilter()" style="width:auto;padding:7px 12px;font-size:.84rem">
+      <option value="">All Categories</option>
+    </select>
+    <div class="cart-btn-wrap">
+      <button class="btn btn-primary" onclick="openCart()">
+        🛒 Cart
+      </button>
+      <div class="cart-badge" id="cartBadge" style="display:none">0</div>
+    </div>
+    <div id="navUser" style="display:flex;align-items:center;gap:8px"></div>
+  </div>
+</nav>
+
+<!-- SHOP CONTENT -->
+<div class="shop-wrap">
+  <div style="margin-bottom:20px">
+    <h1 style="font-family:'Plus Jakarta Sans',sans-serif;font-size:1.5rem;font-weight:800">Browse Products</h1>
+    <p style="color:var(--text-muted);font-size:.88rem;margin-top:2px" id="productCount"></p>
+  </div>
+  <div class="shop-grid" id="shopGrid">
+    <div class="empty-state"><div class="empty-icon">⏳</div><p>Loading products...</p></div>
+  </div>
+</div>
+
+<!-- CART OVERLAY -->
+<div class="cart-overlay" id="cartOverlay" onclick="handleOverlayClick(event)">
+  <div class="cart-panel">
+    <div class="cart-header">
+      <div class="cart-title">🛒 Your Cart</div>
+      <button class="cart-close" onclick="closeCart()">✕</button>
+    </div>
+    <div class="cart-items" id="cartItems">
+      <div class="empty-state"><div class="empty-icon">🛒</div><p>Cart is empty</p></div>
+    </div>
+    <div class="cart-footer">
+      <div class="cart-total">
+        <span class="cart-total-label">Total</span>
+        <span class="cart-total-value" id="cartTotal">$0.00</span>
+      </div>
+      <button class="btn btn-primary" style="width:100%;justify-content:center" onclick="doCheckout()">
+        Place Order
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ORDER SUCCESS Modal -->
+<div class="modal-overlay" id="modalSuccess">
+  <div class="modal" style="max-width:380px;text-align:center">
+    <div class="modal-body" style="padding:36px">
+      <div class="success-check">🎉</div>
+      <h3 style="font-family:'Plus Jakarta Sans',sans-serif;margin-bottom:8px">Order Placed!</h3>
+      <p style="color:var(--text-muted);font-size:.88rem;margin-bottom:24px">Your order has been submitted successfully.</p>
+      <button class="btn btn-primary" onclick="closeModal('modalSuccess')" style="width:100%;justify-content:center">Continue Shopping</button>
+    </div>
+  </div>
+</div>
+
+<script src="/js/app.js"></script>
+<script>
+// ── Auth check ─────────────────────────────────
+if (!getToken()) { location.href = '/login.html'; }
+
+var allProducts = [], filtered = [], cart = {};
+var EMOJIS = ['💻','📱','🎧','👟','🎒','⌚','📷','🖥️','🎮','📚','🏠','✈️','🍕','⚽','🎸'];
+
+// ── Nav user info ───────────────────────────────
+var u = getUser();
+if (u) {
+  document.getElementById('navUser').innerHTML =
+    '<span style="color:rgba(255,255,255,.6);font-size:.82rem">Hi, ' + u.name + '</span>' +
+    (u.role==='admin' ? '<a href="/pages/dashboard.html" class="btn btn-ghost btn-sm" style="color:#fff;border-color:rgba(255,255,255,.2)">Dashboard</a>' : '') +
+    '<button class="btn btn-ghost btn-sm" style="color:#fff;border-color:rgba(255,255,255,.2)" onclick="logout()">Logout</button>';
+}
+
+// ── Load ────────────────────────────────────────
+async function loadShop() {
+  try {
+    var results = await Promise.all([apiFetch('/products'), apiFetch('/categories')]);
+    allProducts = results[0];
+    var cats    = results[1];
+    filtered    = allProducts.slice();
+
+    var sel = document.getElementById('catFilter');
+    cats.forEach(function(c){
+      sel.innerHTML += '<option value="' + c._id + '">' + c.name.charAt(0).toUpperCase() + c.name.slice(1) + '</option>';
+    });
+
+    renderGrid();
+  } catch(err) {
+    document.getElementById('shopGrid').innerHTML =
+      '<div class="empty-state"><div class="empty-icon">⚠️</div><p>' + err.message + '</p></div>';
+  }
+}
+
+// ── Filter ──────────────────────────────────────
+function doFilter() {
+  var q   = document.getElementById('searchInput').value.toLowerCase();
+  var cat = document.getElementById('catFilter').value;
+  filtered = allProducts.filter(function(p){
+    var matchQ   = p.name.toLowerCase().includes(q);
+    var matchCat = !cat || (p.category && p.category._id === cat);
+    return matchQ && matchCat;
+  });
+  renderGrid();
+}
+
+// ── Render grid ─────────────────────────────────
+function renderGrid() {
+  var grid = document.getElementById('shopGrid');
+  document.getElementById('productCount').textContent = filtered.length + ' products found';
+
+  if (!filtered.length) {
+    grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><div class="empty-icon">📦</div><p>No products found.</p></div>';
+    return;
+  }
+  grid.innerHTML = filtered.map(function(p, i){
+    var emoji = EMOJIS[i % EMOJIS.length];
+    var inCart = cart[p._id] ? cart[p._id].qty : 0;
+    var outOfStock = p.stock === 0;
+    return '<div class="product-card" onclick="addToCart(\'' + p._id + '\')">' +
+      '<div class="product-card-img">' +
+        emoji +
+        (outOfStock ? '<span class="badge badge-red" style="position:absolute;top:10px;left:10px">Out of stock</span>' : '') +
+        (p.stock > 0 && p.stock < 5 ? '<span class="badge badge-amber" style="position:absolute;top:10px;left:10px">Only ' + p.stock + ' left</span>' : '') +
+        (inCart > 0 ? '<span class="badge badge-green" style="position:absolute;top:10px;right:10px">In cart: ' + inCart + '</span>' : '') +
+      '</div>' +
+      '<div class="product-card-body">' +
+        '<div class="product-card-name">' + p.name + '</div>' +
+        '<div class="product-card-cat">' + (p.category ? p.category.name : 'Uncategorized') + '</div>' +
+        '<div class="product-card-foot">' +
+          '<span class="product-card-price">$' + p.price.toFixed(2) + '</span>' +
+          (outOfStock
+            ? '<span class="badge badge-red">Out of stock</span>'
+            : '<button class="btn btn-primary btn-sm" onclick="event.stopPropagation();addToCart(\'' + p._id + '\')">+ Add</button>') +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+
+// ── Cart ────────────────────────────────────────
+function addToCart(id) {
+  var p = allProducts.find(function(x){ return x._id === id; });
+  if (!p || p.stock === 0) return;
+  if (!cart[id]) cart[id] = { product: p, qty: 0 };
+  if (cart[id].qty >= p.stock) { showToast('Max stock reached!', 'error'); return; }
+  cart[id].qty++;
+  updateCartBadge();
+  renderCartItems();
+  renderGrid();
+  showToast(p.name + ' added to cart', 'success');
+}
+
+function removeFromCart(id) {
+  if (!cart[id]) return;
+  cart[id].qty--;
+  if (cart[id].qty <= 0) delete cart[id];
+  updateCartBadge();
+  renderCartItems();
+  renderGrid();
+}
+
+function updateCartBadge() {
+  var total = Object.values(cart).reduce(function(s,i){ return s + i.qty; }, 0);
+  var badge = document.getElementById('cartBadge');
+  badge.textContent = total;
+  badge.style.display = total > 0 ? 'flex' : 'none';
+}
+
+function renderCartItems() {
+  var items = Object.values(cart);
+  var container = document.getElementById('cartItems');
+  var totalEl   = document.getElementById('cartTotal');
+
+  if (!items.length) {
+    container.innerHTML = '<div class="empty-state"><div class="empty-icon">🛒</div><p>Cart is empty</p></div>';
+    totalEl.textContent = '$0.00';
+    return;
+  }
+
+  var total = 0;
+  var html  = '';
+  items.forEach(function(item, i) {
+    var p = item.product;
+    var emoji = EMOJIS[allProducts.indexOf(p) % EMOJIS.length];
+    var subtotal = p.price * item.qty;
+    total += subtotal;
+    html +=
+      '<div class="cart-item">' +
+        '<div class="cart-item-emoji">' + emoji + '</div>' +
+        '<div class="cart-item-info">' +
+          '<div class="cart-item-name">' + p.name + '</div>' +
+          '<div class="cart-item-price">$' + p.price.toFixed(2) + ' each · $' + subtotal.toFixed(2) + '</div>' +
+        '</div>' +
+        '<div class="cart-item-qty">' +
+          '<button class="qty-btn" onclick="removeFromCart(\'' + p._id + '\')">−</button>' +
+          '<span class="qty-num">' + item.qty + '</span>' +
+          '<button class="qty-btn" onclick="addToCart(\'' + p._id + '\')">+</button>' +
+        '</div>' +
+      '</div>';
+  });
+  container.innerHTML = html;
+  totalEl.textContent = '$' + total.toFixed(2);
+}
+
+function openCart()  { document.getElementById('cartOverlay').classList.add('open'); }
+function closeCart() { document.getElementById('cartOverlay').classList.remove('open'); }
+function handleOverlayClick(e) { if (e.target === document.getElementById('cartOverlay')) closeCart(); }
+
+// ── Checkout ────────────────────────────────────
+async function doCheckout() {
+  var items = Object.values(cart);
+  if (!items.length) { showToast('Cart is empty!', 'error'); return; }
+
+  var btn = document.querySelector('.cart-footer .btn-primary');
+  btn.textContent = 'Placing Order...'; btn.disabled = true;
+
+  try {
+    var products = items.map(function(item){
+      return { product: item.product._id, quantity: item.qty };
+    });
+    await apiFetch('/orders', { method:'POST', body: JSON.stringify({ products: products }) });
+    cart = {};
+    updateCartBadge();
+    renderCartItems();
+    renderGrid();
+    closeCart();
+    openModal('modalSuccess');
+  } catch(err) {
+    showToast(err.message, 'error');
+  } finally {
+    btn.textContent = 'Place Order'; btn.disabled = false;
+  }
+}
+
+loadShop();
+</script>
+</body>
+</html>

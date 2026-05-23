@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" /><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>ShopWave Admin — Sign In</title>
+<link rel="stylesheet" href="/css/style.css"/>
+<script>(function(){var t=localStorage.getItem("sw_theme")||"light";document.documentElement.setAttribute("data-theme",t);})();</script>
+</head>
+<body>
+
+<div class="auth-wrap">
+
+  <!-- LEFT -->
+  <div class="auth-left">
+    <div class="auth-left-content">
+      <div class="auth-brand">
+        <div class="auth-brand-icon">🛍</div>
+        ShopWave
+      </div>
+      <h2>Admin Panel</h2>
+      <p>Manage your store, products, orders, and users from one powerful dashboard.</p>
+      <div class="auth-feature"><div class="auth-feature-dot"></div>Real-time order tracking</div>
+      <div class="auth-feature"><div class="auth-feature-dot"></div>Inventory management</div>
+      <div class="auth-feature"><div class="auth-feature-dot"></div>User & role management</div>
+      <div class="auth-feature"><div class="auth-feature-dot"></div>Sales analytics</div>
+    </div>
+  </div>
+
+  <!-- RIGHT -->
+  <div class="auth-right">
+    <div class="auth-box">
+      <div id="boxTitle" class="auth-box-title">Welcome back</div>
+      <div id="boxSub" class="auth-box-sub">Sign in to your admin account</div>
+
+      <div class="tabs">
+        <div class="tab active" id="tab-in" onclick="switchTab('in')">Sign In</div>
+        <div class="tab" id="tab-up" onclick="switchTab('up')">Register</div>
+      </div>
+
+      <!-- LOGIN -->
+      <form id="formLogin" style="display:flex;flex-direction:column;gap:14px" onsubmit="doLogin(event)">
+        <div class="form-group">
+          <label class="form-label">Email</label>
+          <input class="form-control" type="email" id="li_email" placeholder="admin@example.com" required/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Password</label>
+          <input class="form-control" type="password" id="li_pass" placeholder="••••••••" required/>
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg" id="li_btn" style="width:100%;justify-content:center;margin-top:4px">
+          Sign In
+        </button>
+        <p style="text-align:center;font-size:.8rem;color:var(--text-muted)">
+          No account? <a onclick="switchTab('up')" style="color:var(--blue);cursor:pointer;font-weight:600">Register</a>
+        </p>
+      </form>
+
+      <!-- REGISTER -->
+      <form id="formRegister" style="display:none;flex-direction:column;gap:14px" onsubmit="doRegister(event)">
+        <div class="form-group">
+          <label class="form-label">Full Name</label>
+          <input class="form-control" type="text" id="re_name" placeholder="John Doe" required/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Email</label>
+          <input class="form-control" type="email" id="re_email" placeholder="you@example.com" required/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Password</label>
+          <input class="form-control" type="password" id="re_pass" placeholder="Min 6 characters" required minlength="6"/>
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg" id="re_btn" style="width:100%;justify-content:center;margin-top:4px">
+          Create Account
+        </button>
+        <p style="text-align:center;font-size:.8rem;color:var(--text-muted)">
+          Have an account? <a onclick="switchTab('in')" style="color:var(--blue);cursor:pointer;font-weight:600">Sign in</a>
+        </p>
+      </form>
+
+    </div>
+  </div>
+</div>
+
+<script src="/js/app.js"></script>
+<script>
+if (getToken()) location.href = '/pages/dashboard.html';
+
+function switchTab(t) {
+  const isIn = t === 'in';
+  document.getElementById('tab-in').classList.toggle('active', isIn);
+  document.getElementById('tab-up').classList.toggle('active', !isIn);
+  document.getElementById('formLogin').style.display    = isIn ? 'flex' : 'none';
+  document.getElementById('formRegister').style.display = isIn ? 'none' : 'flex';
+  document.getElementById('boxTitle').textContent = isIn ? 'Welcome back' : 'Create account';
+  document.getElementById('boxSub').textContent   = isIn ? 'Sign in to your admin account' : 'Get started with ShopWave';
+}
+
+async function doLogin(e) {
+  e.preventDefault();
+  const btn = document.getElementById('li_btn');
+  btn.textContent = 'Signing in…'; btn.disabled = true;
+  try {
+    const d = await apiFetch('/users/login', {
+      method: 'POST',
+      body: JSON.stringify({ email: li_email.value, password: li_pass.value }),
+    });
+    setAuth(d.token, d.user);
+    showToast('Login successful!', 'success');
+    setTimeout(() => { location.href = d.user.role === 'admin' ? '/pages/dashboard.html' : '/shop.html'; }, 700);
+  } catch(err) {
+    showToast(err.message, 'error');
+    btn.textContent = 'Sign In'; btn.disabled = false;
+  }
+}
+
+async function doRegister(e) {
+  e.preventDefault();
+  const btn = document.getElementById('re_btn');
+  btn.textContent = 'Creating…'; btn.disabled = true;
+  try {
+    await apiFetch('/users/register', {
+      method: 'POST',
+      body: JSON.stringify({ name: re_name.value, email: re_email.value, password: re_pass.value }),
+    });
+    showToast('Account created! Sign in now.', 'success');
+    switchTab('in');
+    document.getElementById('formRegister').reset();
+  } catch(err) {
+    showToast(err.message, 'error');
+  } finally { btn.textContent = 'Create Account'; btn.disabled = false; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>ShopWave — Categories</title>
+<link rel="stylesheet" href="/css/style.css"/>
+</head>
+<body>
+<script src="/js/app.js"></script>
+<script src="/js/sidebar.js"></script>
+
+<!-- ADD Modal -->
+<div class="modal-overlay" id="modalAdd">
+  <div class="modal" style="max-width:400px">
+    <div class="modal-header">
+      <div class="modal-title">Add Category</div>
+      <button class="modal-close" onclick="closeModal('modalAdd')">✕</button>
+    </div>
+    <form id="addCatForm" onsubmit="doAdd(event)">
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label">Category Name *</label>
+          <input class="form-control" id="cat_name" placeholder="e.g. Electronics" required/>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" onclick="closeModal('modalAdd')">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="addBtn">Add Category</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- EDIT Modal -->
+<div class="modal-overlay" id="modalEdit">
+  <div class="modal" style="max-width:400px">
+    <div class="modal-header">
+      <div class="modal-title">Edit Category</div>
+      <button class="modal-close" onclick="closeModal('modalEdit')">✕</button>
+    </div>
+    <form id="editCatForm" onsubmit="doEdit(event)">
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label">Category Name *</label>
+          <input class="form-control" id="edit_cat_name" placeholder="e.g. Electronics" required/>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" onclick="closeModal('modalEdit')">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="editBtn">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+buildAdminShell({ activeSection: 'categories', pageTitle: 'Categories', onLoad: init });
+
+var allCats = [], allProds = [], editingId = null;
+
+// ✅ أيقونات ذكية حسب الكلمات في اسم الكاتيجوري
+var ICON_MAP = [
+  { keys: ['electron','tech','computer','laptop','pc','gadget'],  icon: '💻' },
+  { keys: ['phone','mobile','smartphone','iphone','android'],      icon: '📱' },
+  { keys: ['cloth','fashion','wear','shirt','dress','apparel'],    icon: '👗' },
+  { keys: ['shoe','boot','sneaker','footwear'],                    icon: '👟' },
+  { keys: ['food','eat','restaurant','pizza','burger','kitchen'],  icon: '🍕' },
+  { keys: ['book','education','learn','course','school'],          icon: '📚' },
+  { keys: ['sport','gym','fitness','football','soccer','ball'],    icon: '⚽' },
+  { keys: ['toy','game','play','kid','child'],                     icon: '🎮' },
+  { keys: ['beauty','cosmetic','makeup','skin','hair'],            icon: '💄' },
+  { keys: ['watch','jewel','accessory','bag','wallet'],            icon: '⌚' },
+  { keys: ['home','furniture','decor','house','kitchen'],         icon: '🏠' },
+  { keys: ['car','auto','vehicle','motor','bike'],                 icon: '🚗' },
+  { keys: ['travel','flight','hotel','tour'],                      icon: '✈️' },
+  { keys: ['music','guitar','instrument','audio','speaker'],       icon: '🎸' },
+  { keys: ['camera','photo','video','lens'],                       icon: '📷' },
+  { keys: ['health','medical','pharmacy','medicine'],              icon: '💊' },
+  { keys: ['garden','plant','flower','outdoor'],                   icon: '🌿' },
+  { keys: ['pet','dog','cat','animal'],                            icon: '🐾' },
+];
+
+function getIcon(name) {
+  var lower = name.toLowerCase();
+  for (var i = 0; i < ICON_MAP.length; i++) {
+    for (var j = 0; j < ICON_MAP[i].keys.length; j++) {
+      if (lower.includes(ICON_MAP[i].keys[j])) return ICON_MAP[i].icon;
+    }
+  }
+  return '🗂️'; // default
+}
+
+async function init() {
+  var actionBtn = document.getElementById('topbarAction');
+  actionBtn.style.display = 'inline-flex';
+  actionBtn.textContent = '+ Add Category';
+  actionBtn.onclick = function() {
+    document.getElementById('cat_name').value = '';
+    openModal('modalAdd');
+  };
+  await load();
+}
+
+async function load() {
+  var pc = document.getElementById('pageContent');
+  pc.innerHTML = '<div class="empty-state"><div class="empty-icon">⏳</div><p>Loading...</p></div>';
+  try {
+    var results = await Promise.all([apiFetch('/categories'), apiFetch('/products')]);
+    allCats  = results[0];
+    allProds = results[1];
+    render();
+  } catch(err) {
+    pc.innerHTML = '<div class="empty-state"><div class="empty-icon">⚠️</div><p>' + err.message + '</p></div>';
+  }
+}
+
+function render() {
+  var pc = document.getElementById('pageContent');
+  if (!allCats.length) {
+    pc.innerHTML = '<div class="empty-state"><div class="empty-icon">🗂</div><p>No categories yet. Click "Add Category" to start!</p></div>';
+    return;
+  }
+
+  var cards = '';
+  allCats.forEach(function(c) {
+    var count = allProds.filter(function(p){ return p.category && p.category._id === c._id; }).length;
+    var icon  = getIcon(c.name);
+    var safeName = c.name.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+    cards +=
+      '<div class="cat-pill">' +
+        '<div class="cat-pill-icon">' + icon + '</div>' +
+        '<div style="flex:1;min-width:0">' +
+          '<div class="cat-pill-name" style="text-transform:capitalize">' + c.name + '</div>' +
+          '<div class="cat-pill-count">' + count + ' product' + (count !== 1 ? 's' : '') + '</div>' +
+        '</div>' +
+        '<div style="display:flex;gap:6px;flex-shrink:0">' +
+          '<button class="btn btn-secondary btn-sm" onclick="openEdit(\'' + c._id + '\',\'' + safeName + '\')">Edit</button>' +
+          '<button class="btn btn-danger btn-sm" onclick="delCat(\'' + c._id + '\',\'' + safeName + '\')">Delete</button>' +
+        '</div>' +
+      '</div>';
+  });
+
+  pc.innerHTML =
+    '<div style="margin-bottom:20px;font-size:.84rem;color:var(--text-muted)">' + allCats.length + ' categories total</div>' +
+    '<div class="cat-grid">' + cards + '</div>';
+}
+
+async function doAdd(e) {
+  e.preventDefault();
+  var btn = document.getElementById('addBtn');
+  btn.textContent = 'Adding...'; btn.disabled = true;
+  try {
+    await apiFetch('/categories', { method:'POST', body: JSON.stringify({ name: document.getElementById('cat_name').value.trim() }) });
+    showToast('Category added!', 'success');
+    closeModal('modalAdd');
+    document.getElementById('addCatForm').reset();
+    await load();
+  } catch(err) { showToast(err.message, 'error'); }
+  finally { btn.textContent = 'Add Category'; btn.disabled = false; }
+}
+
+function openEdit(id, name) {
+  editingId = id;
+  document.getElementById('edit_cat_name').value = name;
+  openModal('modalEdit');
+}
+
+async function doEdit(e) {
+  e.preventDefault();
+  var btn = document.getElementById('editBtn');
+  btn.textContent = 'Saving...'; btn.disabled = true;
+  try {
+    await apiFetch('/categories/' + editingId, { method:'PUT', body: JSON.stringify({ name: document.getElementById('edit_cat_name').value.trim() }) });
+    showToast('Category updated!', 'success');
+    closeModal('modalEdit');
+    await load();
+  } catch(err) { showToast(err.message, 'error'); }
+  finally { btn.textContent = 'Save Changes'; btn.disabled = false; }
+}
+
+async function delCat(id, name) {
+  if (!confirm('Delete category "' + name + '"?')) return;
+  try {
+    await apiFetch('/categories/' + id, { method:'DELETE' });
+    showToast('Category deleted', 'success');
+    await load();
+  } catch(err) { showToast(err.message, 'error'); }
+}
+</script>
+</body>
+</html>
